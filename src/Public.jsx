@@ -8,6 +8,12 @@ const platforms = [
   { id: 'facebook', label: 'Facebook', mark: 'f' },
   { id: 'tiktok', label: 'TikTok', mark: '♪' },
 ]
+const statsPlatforms = [
+  { id: 'youtube_stats', label: 'YouTube', mark: 'YT' },
+  { id: 'instagram_stats', label: 'Instagram', mark: 'IG' },
+  { id: 'facebook_stats', label: 'Facebook', mark: 'f' },
+  { id: 'tiktok_stats', label: 'TikTok', mark: '♪' },
+]
 const asset = (name) => `${import.meta.env.BASE_URL}assets/${name}`
 
 export default function Public() {
@@ -16,6 +22,9 @@ export default function Public() {
   const [selected, setSelected] = useState(null)
   const [loading, setLoading] = useState(Boolean(supabase))
   const [loadError, setLoadError] = useState(false)
+  const [statsItems, setStatsItems] = useState([])
+  const [statsLoading, setStatsLoading] = useState(Boolean(supabase))
+  const [statsError, setStatsError] = useState(false)
   const dialogRef = useRef(null)
 
   useEffect(() => {
@@ -33,6 +42,33 @@ export default function Public() {
     loadItems()
     return () => { cancelled = true }
   }, [activePlatform])
+
+  useEffect(() => {
+    let cancelled = false
+    async function loadStats() {
+      if (!supabase) { setStatsItems([]); setStatsLoading(false); return }
+      setStatsLoading(true)
+      setStatsError(false)
+      try {
+        const { data, error } = await supabase.from('portfolio_items')
+          .select('id, platform, image_path, caption, post_url, created_at')
+          .in('platform', statsPlatforms.map((platform) => platform.id))
+          .order('created_at', { ascending: false })
+        if (cancelled) return
+        if (error) throw error
+        setStatsItems((data ?? []).map((item) => ({
+          ...item,
+          imageUrl: supabase.storage.from('portfolio-media').getPublicUrl(item.image_path).data.publicUrl,
+        })))
+      } catch {
+        if (!cancelled) { setStatsItems([]); setStatsError(true) }
+      } finally {
+        if (!cancelled) setStatsLoading(false)
+      }
+    }
+    loadStats()
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     if (selected) dialogRef.current?.showModal()
@@ -63,6 +99,21 @@ export default function Public() {
           : loadError ? <div className="empty-state panel" role="status">โหลดข้อมูลไม่สำเร็จ ลองใหม่อีกครั้งภายหลัง</div>
             : items.length === 0 ? <div className="empty-state panel"><img className="empty-mascot" src={asset('mascot-empty.png')} alt="" /><strong>ยังไม่มีผลงานในหมวดนี้</strong><span>ผลงานใหม่จะแสดงที่นี่</span></div>
               : <div className="work-grid">{items.map((item, index) => <button className="work-card panel" key={item.id} type="button" onClick={() => setSelected(item)} aria-label={`เปิดผลงาน ${index + 1}`}><span className="work-image-wrap"><img src={item.imageUrl} alt={item.caption || 'ภาพผลงาน'} loading="lazy" /></span><span className="work-card-caption">{item.caption || 'เปิดดูผลงาน'} <span aria-hidden="true">↗</span></span></button>)}</div>}
+      </section>
+      <section className="stats-section" aria-labelledby="stats-title">
+        <div className="section-heading"><div><p className="section-kicker">CHANNEL PERFORMANCE</p><h2 id="stats-title">สถิติช่อง &amp; การมีส่วนร่วม (Engagement)</h2></div></div>
+        <p className="stats-intro">ข้อมูลสถิติช่องและการมีส่วนร่วมสำหรับผู้สนับสนุน</p>
+        {statsLoading ? <div className="empty-state panel" role="status"><span className="loader" />กำลังโหลดสถิติช่อง</div>
+          : statsError ? <div className="empty-state panel" role="alert">โหลดข้อมูลสถิติไม่สำเร็จ ลองใหม่อีกครั้งภายหลัง</div>
+            : statsItems.length === 0 ? <div className="empty-state panel"><img className="empty-mascot" src={asset('mascot-empty.png')} alt="" /><strong>ยังไม่มีรูปสถิติช่อง</strong><span>สถิติ Engagement ที่เพิ่มจากหน้าแอดมินจะแสดงที่นี่</span></div>
+              : statsPlatforms.map((platform) => {
+                const platformItems = statsItems.filter((item) => item.platform === platform.id)
+                if (platformItems.length === 0) return null
+                return <div className="stats-platform" key={platform.id}>
+                  <h3><span className={`platform-mark mark-${platform.id.replace('_stats', '')}`} aria-hidden="true">{platform.mark}</span>{platform.label}</h3>
+                  <div className="work-grid stats-grid">{platformItems.map((item, index) => <button className="work-card panel stats-card" key={item.id} type="button" onClick={() => setSelected(item)} aria-label={`ขยายรูปสถิติ ${platform.label} ${index + 1}`}><span className="work-image-wrap"><img src={item.imageUrl} alt={item.caption || `สถิติ ${platform.label}`} loading="lazy" /></span><span className="work-card-caption">{item.caption || 'เปิดดูสถิติ'}</span></button>)}</div>
+                </div>
+              })}
       </section>
       <footer className="site-footer"><span>ROSS / ROSSISREADY</span><span>© {new Date().getFullYear()}</span></footer>
       <dialog className="image-dialog" ref={dialogRef} onClose={() => setSelected(null)} onClick={(event) => { if (event.target === dialogRef.current) setSelected(null) }}>

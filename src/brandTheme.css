@@ -28,7 +28,8 @@ body {
 .login-card,
 .admin-platform-section,
 .upload-card,
-.managed-card {
+.managed-card,
+.stats-card {
   border-color: var(--border);
   background-color: var(--surface);
 }
@@ -180,6 +181,77 @@ body {
   border-color: var(--border);
 }
 
+.admin-content-group {
+  margin-top: 38px;
+}
+
+.admin-group-heading {
+  margin-bottom: 18px;
+}
+
+.admin-group-heading h2 {
+  margin: 0 0 5px;
+  font-size: 21px;
+  font-weight: 600;
+}
+
+.admin-group-heading p,
+.stats-intro {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.stats-admin-group {
+  padding: 22px;
+  border: 1px solid rgb(0 194 255 / 16%);
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgb(0 194 255 / 4%), transparent 40%);
+}
+
+.stats-section {
+  padding-top: 58px;
+}
+
+.stats-section .section-heading {
+  margin-bottom: 8px;
+}
+
+.stats-section h2 {
+  max-width: 100%;
+  font-size: clamp(20px, 4vw, 26px);
+}
+
+.stats-intro {
+  margin-bottom: 18px;
+}
+
+.stats-platform {
+  margin-top: 22px;
+}
+
+.stats-platform h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.stats-card .work-image-wrap {
+  aspect-ratio: 16 / 10;
+  background: var(--surface);
+}
+
+.stats-card .work-image-wrap img {
+  object-fit: contain;
+}
+
+.stats-card:hover {
+  border-color: var(--primary);
+}
+
 .image-dialog,
 .confirm-dialog {
   color: var(--text-primary);
@@ -207,5 +279,13 @@ body {
   .brand-avatar {
     width: 32px;
     height: 32px;
+  }
+
+  .stats-section {
+    padding-top: 42px;
+  }
+
+  .stats-admin-group {
+    padding: 15px;
   }
 }

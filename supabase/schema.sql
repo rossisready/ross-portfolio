@@ -4,7 +4,7 @@ as $$ select coalesce((select auth.uid()) = 'PASTE-ADMIN-UUID'::uuid, false) $$;
 
 create table public.portfolio_items (
   id uuid primary key default gen_random_uuid(),
-  platform text not null check (platform in ('youtube','instagram','facebook','tiktok')),
+  platform text not null check (platform in ('youtube','instagram','facebook','tiktok','youtube_stats','instagram_stats','facebook_stats','tiktok_stats')),
   image_path text not null unique,
   caption text check (char_length(caption) <= 500),
   post_url text check (post_url ~* '^https://'),

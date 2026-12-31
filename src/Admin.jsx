@@ -4,11 +4,21 @@ import { supabase } from './supabase.js'
 import { prepareUploadImage } from './imageProcessing.js'
 
 const BUCKET = 'portfolio-media'
-const platforms = [
+const generalPlatforms = [
   { id: 'youtube', label: 'YouTube', mark: 'YT' },
   { id: 'instagram', label: 'Instagram', mark: 'IG' },
   { id: 'facebook', label: 'Facebook', mark: 'f' },
   { id: 'tiktok', label: 'TikTok', mark: '♪' },
+]
+const statsPlatforms = [
+  { id: 'youtube_stats', label: 'YouTube', mark: 'YT' },
+  { id: 'instagram_stats', label: 'Instagram', mark: 'IG' },
+  { id: 'facebook_stats', label: 'Facebook', mark: 'f' },
+  { id: 'tiktok_stats', label: 'TikTok', mark: '♪' },
+]
+const platformGroups = [
+  { id: 'portfolio', title: 'ผลงานทั่วไป', description: 'รูปคอนเทนต์ที่เผยแพร่บนแต่ละแพลตฟอร์ม', platforms: generalPlatforms },
+  { id: 'stats', title: 'สถิติช่อง / Engagement (Analytics)', description: 'รูปสถิติหลังบ้านและข้อมูลการมีส่วนร่วมสำหรับผู้สนับสนุน', platforms: statsPlatforms },
 ]
 const acceptedTypes = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const asset = (name) => `${import.meta.env.BASE_URL}assets/${name}`
@@ -324,31 +334,37 @@ export default function Admin() {
       <div className="admin-content">
         <div className="admin-topline"><div><p className="section-kicker">PRIVATE AREA</p><h1 className="admin-heading">จัดการผลงาน</h1><p className="admin-subheading">เพิ่ม แก้ไข หรือลบรูปในแต่ละแพลตฟอร์ม</p></div><button className="secondary-button" type="button" onClick={handleSignOut}>ออกจากระบบ</button></div>
         {notice && <div className={`admin-message ${notice.kind}`} role="status">{notice.text}</div>}
-        {platforms.map((platform) => {
-          const platformItems = items.filter((item) => item.platform === platform.id)
-          const drafts = uploads[platform.id] ?? []
-          return (
-            <section className="admin-platform-section panel" key={platform.id} aria-labelledby={`platform-${platform.id}`}>
-              <h2 className="admin-platform-heading" id={`platform-${platform.id}`}><span className={`platform-mark mark-${platform.id}`} aria-hidden="true">{platform.mark}</span>{platform.label}</h2>
-              <label className={`drop-zone ${draggingPlatform === platform.id ? 'dragging' : ''}`} onDragEnter={(event) => { event.preventDefault(); setDraggingPlatform(platform.id) }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDraggingPlatform(null) }} onDrop={(event) => { event.preventDefault(); setDraggingPlatform(null); addFiles(platform.id, event.dataTransfer.files) }}>
-                <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => { addFiles(platform.id, event.target.files); event.target.value = '' }} />
-                <strong>ลากรูปมาวาง หรือแตะเพื่อเลือกรูป</strong><span>เลือกได้หลายไฟล์ • JPG, PNG, WebP</span>
-              </label>
-              {drafts.length > 0 && <div className="upload-queue">{drafts.map((entry) => (
-                <article className="upload-card" key={entry.id}>
-                  <img className="upload-preview" src={entry.previewUrl} alt={`ตัวอย่าง ${entry.file.name}`} />
-                  <label className="form-field">แคปชัน<textarea maxLength={500} value={entry.caption} onChange={(event) => updateDraft(platform.id, entry.id, { caption: event.target.value })} /></label>
-                  <label className="form-field">ลิงก์โพสต์ (เว้นว่างได้)<input type="url" placeholder="https://" value={entry.postUrl} onChange={(event) => updateDraft(platform.id, entry.id, { postUrl: event.target.value })} /></label>
-                  <div className="upload-actions"><span className={`file-status ${entry.status === 'error' ? 'error' : entry.status === 'uploaded' ? 'success' : ''}`} role={entry.status === 'error' ? 'alert' : undefined}>{entry.message || entry.file.name}</span><div>{entry.status !== 'uploaded' && <button className="primary-button" type="button" disabled={entry.status === 'uploading'} onClick={() => uploadEntry(platform.id, entry)}>{entry.status === 'uploading' ? 'กำลังอัปโหลด…' : 'อัปโหลด'}</button>}<button className="secondary-button" type="button" disabled={entry.status === 'uploading'} onClick={() => removeDraft(platform.id, entry)}>เอาออก</button></div></div>
-                </article>
-              ))}</div>}
-              <h3 className="section-kicker" style={{ marginTop: 24 }}>รูปที่อัปโหลดแล้ว</h3>
-              {loadingItems ? <div className="manage-empty" role="status">กำลังโหลดรายการ</div> : listError ? <div className="manage-empty" role="alert">โหลดรายการไม่สำเร็จ กรุณาลองใหม่</div> : platformItems.length === 0 ? <div className="manage-empty">ยังไม่มีรูปในหมวดนี้</div> : (
-                <div className="managed-list">{platformItems.map((item) => <ManagedItem key={item.id} item={item} saving={savingItemId === item.id} onSave={saveItem} onDelete={() => setDeleteTarget(item)} />)}</div>
-              )}
-            </section>
-          )
-        })}
+        {platformGroups.map((group) => (
+          <section className={`admin-content-group ${group.id === 'stats' ? 'stats-admin-group' : ''}`} key={group.id} aria-labelledby={`group-${group.id}`}>
+            <div className="admin-group-heading"><h2 id={`group-${group.id}`}>{group.title}</h2><p>{group.description}</p></div>
+            {group.platforms.map((platform) => {
+              const platformItems = items.filter((item) => item.platform === platform.id)
+              const drafts = uploads[platform.id] ?? []
+              const captionLabel = group.id === 'stats' ? 'แคปชัน / วันที่อัปเดต (ระบุวันที่ในข้อความได้)' : 'แคปชัน'
+              return (
+                <section className="admin-platform-section panel" key={platform.id} aria-labelledby={`platform-${platform.id}`}>
+                  <h3 className="admin-platform-heading" id={`platform-${platform.id}`}><span className={`platform-mark mark-${platform.id.replace('_stats', '')}`} aria-hidden="true">{platform.mark}</span>{platform.label}</h3>
+                  <label className={`drop-zone ${draggingPlatform === platform.id ? 'dragging' : ''}`} onDragEnter={(event) => { event.preventDefault(); setDraggingPlatform(platform.id) }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDraggingPlatform(null) }} onDrop={(event) => { event.preventDefault(); setDraggingPlatform(null); addFiles(platform.id, event.dataTransfer.files) }}>
+                    <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => { addFiles(platform.id, event.target.files); event.target.value = '' }} />
+                    <strong>ลากรูปมาวาง หรือแตะเพื่อเลือกรูป</strong><span>เลือกได้หลายไฟล์ • JPG, PNG, WebP</span>
+                  </label>
+                  {drafts.length > 0 && <div className="upload-queue">{drafts.map((entry) => (
+                    <article className="upload-card" key={entry.id}>
+                      <img className="upload-preview" src={entry.previewUrl} alt={`ตัวอย่าง ${entry.file.name}`} />
+                      <label className="form-field">{captionLabel}<textarea maxLength={500} value={entry.caption} onChange={(event) => updateDraft(platform.id, entry.id, { caption: event.target.value })} /></label>
+                      <label className="form-field">ลิงก์โพสต์ (เว้นว่างได้)<input type="url" placeholder="https://" value={entry.postUrl} onChange={(event) => updateDraft(platform.id, entry.id, { postUrl: event.target.value })} /></label>
+                      <div className="upload-actions"><span className={`file-status ${entry.status === 'error' ? 'error' : entry.status === 'uploaded' ? 'success' : ''}`} role={entry.status === 'error' ? 'alert' : undefined}>{entry.message || entry.file.name}</span><div>{entry.status !== 'uploaded' && <button className="primary-button" type="button" disabled={entry.status === 'uploading'} onClick={() => uploadEntry(platform.id, entry)}>{entry.status === 'uploading' ? 'กำลังอัปโหลด…' : 'อัปโหลด'}</button>}<button className="secondary-button" type="button" disabled={entry.status === 'uploading'} onClick={() => removeDraft(platform.id, entry)}>เอาออก</button></div></div>
+                    </article>
+                  ))}</div>}
+                  <h4 className="section-kicker" style={{ marginTop: 24 }}>รูปที่อัปโหลดแล้ว</h4>
+                  {loadingItems ? <div className="manage-empty" role="status">กำลังโหลดรายการ</div> : listError ? <div className="manage-empty" role="alert">โหลดรายการไม่สำเร็จ กรุณาลองใหม่</div> : platformItems.length === 0 ? <div className="manage-empty">ยังไม่มีรูปในหมวดนี้</div> : (
+                    <div className="managed-list">{platformItems.map((item) => <ManagedItem key={item.id} item={item} isStats={group.id === 'stats'} saving={savingItemId === item.id} onSave={saveItem} onDelete={() => setDeleteTarget(item)} />)}</div>
+                  )}
+                </section>
+              )
+            })}
+          </section>
+        ))}
       </div>
       <dialog className="confirm-dialog" ref={deleteDialogRef} onClose={() => setDeleteTarget(null)}>
         <h2>ยืนยันการลบรูป</h2><p>รายการและไฟล์รูปนี้จะถูกลบออกจากระบบ ต้องการดำเนินการต่อหรือไม่</p>
@@ -358,14 +374,14 @@ export default function Admin() {
   )
 }
 
-function ManagedItem({ item, saving, onSave, onDelete }) {
+function ManagedItem({ item, isStats, saving, onSave, onDelete }) {
   const [caption, setCaption] = useState(item.caption ?? '')
   const [postUrl, setPostUrl] = useState(item.post_url ?? '')
   useEffect(() => { setCaption(item.caption ?? ''); setPostUrl(item.post_url ?? '') }, [item.caption, item.post_url])
   return (
     <article className="managed-card">
       <img className="managed-preview" src={item.imageUrl} alt={item.caption || 'รูปผลงาน'} loading="lazy" />
-      <label className="form-field">แคปชัน<textarea maxLength={500} value={caption} onChange={(event) => setCaption(event.target.value)} /></label>
+      <label className="form-field">{isStats ? 'แคปชัน / วันที่อัปเดต (ระบุวันที่ในข้อความได้)' : 'แคปชัน'}<textarea maxLength={500} value={caption} onChange={(event) => setCaption(event.target.value)} /></label>
       <label className="form-field">ลิงก์โพสต์<input type="url" placeholder="https://" value={postUrl} onChange={(event) => setPostUrl(event.target.value)} /></label>
       <div className="managed-actions"><button className="secondary-button" type="button" onClick={() => onSave(item, { caption, postUrl })} disabled={saving}>{saving ? 'กำลังบันทึก…' : 'บันทึก'}</button><button className="danger-button" type="button" onClick={onDelete} disabled={saving}>ลบ</button></div>
     </article>
