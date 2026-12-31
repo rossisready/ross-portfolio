@@ -28,15 +28,15 @@ create policy "admin delete" on public.portfolio_items
   for delete to authenticated using ((select public.is_admin()));
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('portfolio', 'portfolio', true, 5242880,
+values ('portfolio-media', 'portfolio-media', true, 5242880,
         array['image/jpeg','image/png','image/webp']);
 
-create policy "portfolio admin select" on storage.objects
+create policy "portfolio-media admin select" on storage.objects
   for select to authenticated
-  using (bucket_id = 'portfolio' and (select public.is_admin()));
-create policy "portfolio admin insert" on storage.objects
+  using (bucket_id = 'portfolio-media' and (select public.is_admin()));
+create policy "portfolio-media admin insert" on storage.objects
   for insert to authenticated
-  with check (bucket_id = 'portfolio' and (select public.is_admin()));
-create policy "portfolio admin delete" on storage.objects
+  with check (bucket_id = 'portfolio-media' and (select public.is_admin()));
+create policy "portfolio-media admin delete" on storage.objects
   for delete to authenticated
-  using (bucket_id = 'portfolio' and (select public.is_admin()));
+  using (bucket_id = 'portfolio-media' and (select public.is_admin()));

@@ -26,7 +26,7 @@ export default function Public() {
       const { data, error } = await supabase.from('portfolio_items').select('id, platform, image_path, caption, post_url, created_at').eq('platform', activePlatform).order('created_at', { ascending: false })
       if (cancelled) return
       if (error) { setLoadError(true); setItems([]) }
-      else setItems((data ?? []).map((item) => ({ ...item, imageUrl: supabase.storage.from('portfolio').getPublicUrl(item.image_path).data.publicUrl })))
+      else setItems((data ?? []).map((item) => ({ ...item, imageUrl: supabase.storage.from('portfolio-media').getPublicUrl(item.image_path).data.publicUrl })))
       setLoading(false)
     }
     loadItems()
@@ -48,8 +48,9 @@ export default function Public() {
         <div className="eyebrow"><span className="status-dot" /> พื้นที่รวมผลงาน</div>
         <div className="intro-row"><div>
           <p className="intro-kicker">CREATOR PORTFOLIO</p>
-          <h1 id="profile-title">Ross <span className="handle">/ rossisready</span></h1>
-          <p className="bio">คำอธิบายโปรไฟล์จะเพิ่มภายหลัง</p>
+          <h1 id="profile-title">Ross (rossisready)</h1>
+          <p className="creator-tagline">Gaming Content Creator &amp; Streamer</p>
+          <p className="bio">ครีเอเตอร์สายเกมที่ชอบหยิบเกมอินดี้สุดปั่น เกมโคออปชวนหัวร้อน และจังหวะฮาๆ มาเล่าในสไตล์สั้นกระชับ ดูจบไว พร้อมเสิร์ฟความสนุกบน YouTube, TikTok, Instagram และ Facebook</p>
         </div><div className="avatar" aria-hidden="true">R<span>.</span></div></div>
       </section>
       <section className="work-section" aria-labelledby="work-title">
