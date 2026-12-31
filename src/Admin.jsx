@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useAuth } from './AuthContext.jsx'
 import { supabase } from './supabase.js'
 import { prepareUploadImage } from './imageProcessing.js'
+import { extractStatsFromText } from './statsOcr.js'
 
 const BUCKET = 'portfolio-media'
 const generalPlatforms = [
@@ -37,6 +38,9 @@ export default function Admin() {
   const [notice, setNotice] = useState(null)
   const [uploads, setUploads] = useState({})
   const [items, setItems] = useState([])
+  const [statsDrafts, setStatsDrafts] = useState([])
+  const [ocrStatus, setOcrStatus] = useState('')
+  const [savingStats, setSavingStats] = useState(false)
   const [loadingItems, setLoadingItems] = useState(false)
   const [listError, setListError] = useState(false)
   const [savingItemId, setSavingItemId] = useState(null)
@@ -146,6 +150,128 @@ export default function Admin() {
       setUploads((current) => ({ ...current, [platform]: [...(current[platform] ?? []), ...newEntries] }))
       setNotice(null)
     }
+  }
+
+  function updateStatsDraft(id, patch) {
+    setStatsDrafts((current) => current.map((draft) => draft.id === id ? { ...draft, ...patch } : draft))
+  }
+
+  function removeStatsDraft(draft) {
+    URL.revokeObjectURL(draft.previewUrl)
+    previewUrls.current.delete(draft.previewUrl)
+    setStatsDrafts((current) => current.filter((item) => item.id !== draft.id))
+  }
+
+  async function importStatsFiles(fileList) {
+    const files = Array.from(fileList ?? []).filter((file) => acceptedTypes.has(file.type))
+    if (!files.length) {
+      setNotice({ kind: 'error', text: 'เลือกได้เฉพาะไฟล์ JPG, PNG หรือ WebP เท่านั้น' })
+      return
+    }
+    const dateToday = new Date().toISOString().slice(0, 10)
+    const drafts = files.map((file) => {
+      const previewUrl = URL.createObjectURL(file)
+      previewUrls.current.add(previewUrl)
+      return {
+        id: crypto.randomUUID(), file, previewUrl, platform: '', periodLabel: dateToday,
+        updatedAt: dateToday, followers: 0, views: 0, engagementCount: 0,
+        likes: 0, comments: 0, shares: 0, ocrText: '', ocrMessage: 'รออ่านข้อความจากภาพ',
+        status: 'draft', message: '',
+      }
+    })
+    setStatsDrafts((current) => [...current, ...drafts])
+    setNotice(null)
+    setOcrStatus('กำลังเตรียม OCR')
+    let worker
+    try {
+      const { createWorker } = await import('tesseract.js')
+      worker = await createWorker(['eng', 'tha'])
+      for (let index = 0; index < drafts.length; index += 1) {
+        const draft = drafts[index]
+        setOcrStatus(`กำลังอ่านข้อความ ${index + 1}/${drafts.length}`)
+        try {
+          const { data: { text } } = await worker.recognize(draft.file)
+          const extracted = extractStatsFromText(text)
+          updateStatsDraft(draft.id, {
+            platform: extracted.platform,
+            periodLabel: extracted.updatedAt || draft.periodLabel,
+            updatedAt: extracted.updatedAt || draft.updatedAt,
+            followers: extracted.followers,
+            views: extracted.views,
+            engagementCount: extracted.engagementCount,
+            likes: extracted.extraMetrics.likes,
+            comments: extracted.extraMetrics.comments,
+            shares: extracted.extraMetrics.shares,
+            ocrText: text.slice(0, 1800),
+            ocrMessage: extracted.platform ? `เดาแพลตฟอร์มได้: ${extracted.platform}` : 'ยังเดาแพลตฟอร์มไม่ได้ กรุณาเลือกเอง',
+          })
+        } catch {
+          updateStatsDraft(draft.id, { ocrMessage: 'อ่านข้อความไม่สำเร็จ กรอกตัวเลขเองได้' })
+        }
+      }
+    } catch {
+      for (const draft of drafts) updateStatsDraft(draft.id, { ocrMessage: 'เริ่ม OCR ไม่สำเร็จ กรอกข้อมูลเองได้' })
+    } finally {
+      if (worker) {
+        try { await worker.terminate() } catch { /* OCR status still resets below */ }
+      }
+      setOcrStatus('')
+    }
+  }
+
+  async function saveStatsDrafts() {
+    if (!supabase || savingStats) return
+    const pending = statsDrafts.filter((draft) => draft.status !== 'saved')
+    if (!pending.length) return
+    setSavingStats(true)
+    setNotice(null)
+    let savedCount = 0
+    for (const draft of pending) {
+      if (!['tiktok', 'facebook', 'instagram', 'youtube'].includes(draft.platform)) {
+        updateStatsDraft(draft.id, { status: 'error', message: 'เลือกแพลตฟอร์มก่อนบันทึก' })
+        continue
+      }
+      let path = ''
+      let uploaded = false
+      try {
+        updateStatsDraft(draft.id, { status: 'saving', message: 'กำลังย่อและอัปโหลดรูปหลักฐาน' })
+        const prepared = await prepareUploadImage(draft.file)
+        path = `channel-stats/${draft.platform}/${crypto.randomUUID()}.${prepared.extension}`
+        const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, prepared.blob, { contentType: prepared.blob.type, upsert: false })
+        if (uploadError) throw new Error('upload')
+        uploaded = true
+        const screenshotUrl = supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl
+        const metrics = { likes: draft.likes, comments: draft.comments, shares: draft.shares }
+        const engagementCount = Number(draft.engagementCount) || Number(draft.likes) + Number(draft.comments) + Number(draft.shares)
+        const updatedAt = draft.updatedAt ? new Date(`${draft.updatedAt}T12:00:00`).toISOString() : new Date().toISOString()
+        const { data, error } = await supabase.from('channel_stats').insert({
+          platform: draft.platform,
+          period_label: draft.periodLabel.trim() || draft.updatedAt || 'อัปเดตล่าสุด',
+          followers: Number(draft.followers) || 0,
+          views: Number(draft.views) || 0,
+          engagement_count: engagementCount,
+        extra_metrics: { likes: Number(metrics.likes) || 0, comments: Number(metrics.comments) || 0, shares: Number(metrics.shares) || 0 },
+          screenshot_url: screenshotUrl,
+          updated_at: updatedAt,
+        }).select('id').single()
+        if (error || !data?.id) throw new Error('insert')
+        uploaded = false
+        savedCount += 1
+        updateStatsDraft(draft.id, { status: 'saved', message: 'บันทึกแล้ว หน้า Rate Card จะใช้ข้อมูลนี้' })
+      } catch (error) {
+        if (uploaded && path) {
+          try { await supabase.storage.from(BUCKET).remove([path]) } catch { /* keep the row error visible */ }
+        }
+        const message = error instanceof Error && error.message === 'insert'
+          ? 'บันทึกสถิติไม่สำเร็จ ตรวจตาราง channel_stats และสิทธิ์ RLS'
+          : error instanceof Error && error.message === 'too-large'
+            ? 'รูปหลักฐานหลังย่อแล้วยังเกิน 5 MB'
+            : 'อัปโหลดรูปหลักฐานไม่สำเร็จ กรุณาลองใหม่'
+        updateStatsDraft(draft.id, { status: 'error', message })
+      }
+    }
+    if (savedCount) setNotice({ kind: 'success', text: `บันทึกสถิติ ${savedCount} รูปแล้ว` })
+    setSavingStats(false)
   }
 
   function updateDraft(platform, id, patch) {
@@ -290,10 +416,40 @@ export default function Admin() {
 
   return (
     <main className="page-shell admin-shell">
-      <header className="site-header"><Link className="brand-lockup" to="/"><img className="brand-avatar" src={asset('mascot-avatar.png')} alt="" /><span className="wordmark">ROSS<span>.</span></span></Link><Link className="admin-link" to="/">ดูหน้าสาธารณะ <span aria-hidden="true">↗</span></Link></header>
+        <header className="site-header"><Link className="brand-lockup" to="/"><img className="brand-avatar" src={asset('mascot-avatar.png')} alt="" /><span className="wordmark">ROSS<span>.</span></span></Link><nav className="public-nav"><Link className="admin-link" to="/rate-card">Rate Card <span aria-hidden="true">↗</span></Link><Link className="admin-link" to="/">ดูหน้าสาธารณะ <span aria-hidden="true">↗</span></Link></nav></header>
       <div className="admin-content">
         <div className="admin-topline"><div><p className="section-kicker">PRIVATE AREA</p><h1 className="admin-heading">จัดการผลงาน</h1><p className="admin-subheading">เพิ่ม แก้ไข หรือลบรูปในแต่ละแพลตฟอร์ม</p></div><button className="secondary-button" type="button" onClick={handleSignOut}>ออกจากระบบ</button></div>
         {notice && <div className={`admin-message ${notice.kind}`} role="status">{notice.text}</div>}
+        <section className="stats-importer panel" aria-labelledby="stats-import-title">
+          <div className="stats-import-heading"><div><p className="section-kicker">SMART STATS IMPORTER</p><h2 id="stats-import-title">นำเข้ารูปสถิติช่อง</h2><p>วางภาพจาก TikTok, Facebook, Instagram หรือ YouTube ได้หลายรูปพร้อมกัน ระบบจะอ่านตัวเลขเบื้องต้นให้ตรวจแก้ก่อนบันทึก</p></div></div>
+          <label className={`drop-zone stats-drop-zone ${draggingPlatform === 'smart-stats' ? 'dragging' : ''}`} onDragEnter={(event) => { event.preventDefault(); setDraggingPlatform('smart-stats') }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDraggingPlatform(null) }} onDrop={(event) => { event.preventDefault(); setDraggingPlatform(null); importStatsFiles(event.dataTransfer.files) }}>
+            <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => { importStatsFiles(event.target.files); event.target.value = '' }} />
+            <strong>โยนรูปสถิติที่นี่ หรือแตะเพื่อเลือกหลายรูป</strong><span>OCR ทำงานในเบราว์เซอร์ • ตรวจข้อมูลก่อนบันทึกทุกครั้ง</span>
+          </label>
+          {ocrStatus && <p className="ocr-progress" role="status"><span className="loader" aria-hidden="true" />{ocrStatus}</p>}
+          {statsDrafts.length > 0 && <div className="stats-draft-list">
+            {statsDrafts.map((draft) => <article className={`stats-draft-card ${draft.status === 'error' ? 'has-error' : ''}`} key={draft.id}>
+              <img className="stats-draft-preview" src={draft.previewUrl} alt={`รูปสถิติ ${draft.file.name}`} />
+              <div className="stats-draft-content">
+                <div className="stats-draft-top"><strong>{draft.file.name}</strong><span className={draft.status === 'error' ? 'file-status error' : 'file-status'}>{draft.message || draft.ocrMessage}</span></div>
+              <label className="form-field">แพลตฟอร์ม<select disabled={draft.status === 'saved'} value={draft.platform} onChange={(event) => updateStatsDraft(draft.id, { platform: event.target.value })}><option value="">เลือกแพลตฟอร์ม</option><option value="tiktok">TikTok</option><option value="facebook">Facebook</option><option value="instagram">Instagram</option><option value="youtube">YouTube</option></select></label>
+                <div className="stats-form-grid">
+                  <label className="form-field">ช่วงสถิติ / Period<input disabled={draft.status === 'saved'} value={draft.periodLabel} onChange={(event) => updateStatsDraft(draft.id, { periodLabel: event.target.value })} placeholder="เช่น 30 วันที่ผ่านมา" /></label>
+                  <label className="form-field">วันที่อัปเดต<input disabled={draft.status === 'saved'} type="date" value={draft.updatedAt} onChange={(event) => updateStatsDraft(draft.id, { updatedAt: event.target.value })} /></label>
+                  <label className="form-field">Followers<input disabled={draft.status === 'saved'} type="number" min="0" value={draft.followers} onChange={(event) => updateStatsDraft(draft.id, { followers: event.target.value })} /></label>
+                  <label className="form-field">Recent Views<input disabled={draft.status === 'saved'} type="number" min="0" value={draft.views} onChange={(event) => updateStatsDraft(draft.id, { views: event.target.value })} /></label>
+                  <label className="form-field">Engagement รวม<input disabled={draft.status === 'saved'} type="number" min="0" value={draft.engagementCount} onChange={(event) => updateStatsDraft(draft.id, { engagementCount: event.target.value })} /></label>
+                  <label className="form-field">Likes<input disabled={draft.status === 'saved'} type="number" min="0" value={draft.likes} onChange={(event) => updateStatsDraft(draft.id, { likes: event.target.value })} /></label>
+                  <label className="form-field">Comments<input disabled={draft.status === 'saved'} type="number" min="0" value={draft.comments} onChange={(event) => updateStatsDraft(draft.id, { comments: event.target.value })} /></label>
+                  <label className="form-field">Shares<input disabled={draft.status === 'saved'} type="number" min="0" value={draft.shares} onChange={(event) => updateStatsDraft(draft.id, { shares: event.target.value })} /></label>
+                </div>
+                {draft.ocrText && <details className="ocr-details"><summary>ข้อความที่ OCR อ่านได้ (ตรวจทานได้)</summary><pre>{draft.ocrText}</pre></details>}
+                <div className="stats-draft-actions"><span className="file-status">หลักฐานจะถูกบีบอัดและเก็บใน portfolio-media</span><button className="secondary-button" type="button" disabled={savingStats} onClick={() => removeStatsDraft(draft)}>เอาออก</button></div>
+              </div>
+            </article>)}
+            <button className="primary-button stats-save-button" type="button" disabled={savingStats || statsDrafts.every((draft) => draft.status === 'saved')} onClick={saveStatsDrafts}>{savingStats ? 'กำลังบันทึกสถิติ…' : 'บันทึก & อัปเดตหน้าเว็บ Rate Card'}</button>
+          </div>}
+        </section>
         {platformGroups.map((group) => (
           <section className={`admin-content-group ${group.id === 'stats' ? 'stats-admin-group' : ''}`} key={group.id} aria-labelledby={`group-${group.id}`}>
             <div className="admin-group-heading"><h2 id={`group-${group.id}`}>{group.title}</h2><p>{group.description}</p></div>

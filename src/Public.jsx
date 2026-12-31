@@ -88,7 +88,7 @@ export default function Public() {
     <main className="page-shell">
       <header className="site-header">
         <Link className="brand-lockup" to="/" aria-label="Ross หน้าแรก"><img className="brand-avatar" src={asset('mascot-avatar.png')} alt="" /><span className="wordmark">ROSS<span>.</span></span></Link>
-        <Link className="admin-link" to="/admin">แอดมิน <span aria-hidden="true">↗</span></Link>
+        <nav className="public-nav"><Link className="admin-link" to="/rate-card">Rate Card <span aria-hidden="true">↗</span></Link><Link className="admin-link" to="/admin">แอดมิน <span aria-hidden="true">↗</span></Link></nav>
       </header>
       <section className="intro hero panel" aria-labelledby="profile-title">
         <div className="eyebrow"><span className="status-dot" /> พื้นที่รวมผลงาน</div>
