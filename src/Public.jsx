@@ -1,0 +1,71 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
+import { supabase } from './supabase.js'
+
+const platforms = [
+  { id: 'youtube', label: 'YouTube', mark: 'YT' },
+  { id: 'instagram', label: 'Instagram', mark: 'IG' },
+  { id: 'facebook', label: 'Facebook', mark: 'f' },
+  { id: 'tiktok', label: 'TikTok', mark: '♪' },
+]
+
+export default function Public() {
+  const [activePlatform, setActivePlatform] = useState('youtube')
+  const [items, setItems] = useState([])
+  const [selected, setSelected] = useState(null)
+  const [loading, setLoading] = useState(Boolean(supabase))
+  const [loadError, setLoadError] = useState(false)
+  const dialogRef = useRef(null)
+
+  useEffect(() => {
+    let cancelled = false
+    async function loadItems() {
+      if (!supabase) { setItems([]); setLoading(false); return }
+      setLoading(true)
+      setLoadError(false)
+      const { data, error } = await supabase.from('portfolio_items').select('id, platform, image_path, caption, post_url, created_at').eq('platform', activePlatform).order('created_at', { ascending: false })
+      if (cancelled) return
+      if (error) { setLoadError(true); setItems([]) }
+      else setItems((data ?? []).map((item) => ({ ...item, imageUrl: supabase.storage.from('portfolio').getPublicUrl(item.image_path).data.publicUrl })))
+      setLoading(false)
+    }
+    loadItems()
+    return () => { cancelled = true }
+  }, [activePlatform])
+
+  useEffect(() => {
+    if (selected) dialogRef.current?.showModal()
+    else if (dialogRef.current?.open) dialogRef.current.close()
+  }, [selected])
+
+  return (
+    <main className="page-shell">
+      <header className="site-header">
+        <a className="wordmark" href="#/" aria-label="Ross หน้าแรก">ROSS<span>.</span></a>
+        <Link className="admin-link" to="/admin">แอดมิน <span aria-hidden="true">↗</span></Link>
+      </header>
+      <section className="intro panel" aria-labelledby="profile-title">
+        <div className="eyebrow"><span className="status-dot" /> พื้นที่รวมผลงาน</div>
+        <div className="intro-row"><div>
+          <p className="intro-kicker">CREATOR PORTFOLIO</p>
+          <h1 id="profile-title">Ross <span className="handle">/ rossisready</span></h1>
+          <p className="bio">คำอธิบายโปรไฟล์จะเพิ่มภายหลัง</p>
+        </div><div className="avatar" aria-hidden="true">R<span>.</span></div></div>
+      </section>
+      <section className="work-section" aria-labelledby="work-title">
+        <div className="section-heading"><div><p className="section-kicker">SELECTED WORK</p><h2 id="work-title">ผลงาน</h2></div><span className="item-count">{items.length.toString().padStart(2, '0')} รายการ</span></div>
+        <div className="platform-tabs" role="tablist" aria-label="เลือกแพลตฟอร์ม">
+          {platforms.map((platform) => <button className={`platform-tab ${activePlatform === platform.id ? 'active' : ''}`} key={platform.id} type="button" role="tab" aria-selected={activePlatform === platform.id} onClick={() => setActivePlatform(platform.id)}><span className={`platform-mark mark-${platform.id}`} aria-hidden="true">{platform.mark}</span>{platform.label}</button>)}
+        </div>
+        {loading ? <div className="empty-state panel" role="status"><span className="loader" />กำลังโหลดผลงาน</div>
+          : loadError ? <div className="empty-state panel" role="status">โหลดข้อมูลไม่สำเร็จ ลองใหม่อีกครั้งภายหลัง</div>
+            : items.length === 0 ? <div className="empty-state panel"><span className="empty-icon" aria-hidden="true">▧</span><strong>ยังไม่มีผลงานในหมวดนี้</strong><span>ผลงานใหม่จะแสดงที่นี่</span></div>
+              : <div className="work-grid">{items.map((item, index) => <button className="work-card panel" key={item.id} type="button" onClick={() => setSelected(item)} aria-label={`เปิดผลงาน ${index + 1}`}><span className="work-image-wrap"><img src={item.imageUrl} alt={item.caption || 'ภาพผลงาน'} loading="lazy" /></span><span className="work-card-caption">{item.caption || 'เปิดดูผลงาน'} <span aria-hidden="true">↗</span></span></button>)}</div>}
+      </section>
+      <footer className="site-footer"><span>ROSS / ROSSISREADY</span><span>© {new Date().getFullYear()}</span></footer>
+      <dialog className="image-dialog" ref={dialogRef} onClose={() => setSelected(null)} onClick={(event) => { if (event.target === dialogRef.current) setSelected(null) }}>
+        {selected && <div className="dialog-content"><button className="dialog-close" type="button" onClick={() => setSelected(null)} aria-label="ปิด">×</button><img className="dialog-image" src={selected.imageUrl} alt={selected.caption || 'ภาพผลงาน'} /><div className="dialog-caption-row"><p>{selected.caption || 'ผลงานจาก Ross'}</p>{selected.post_url && <a className="post-link" href={selected.post_url} target="_blank" rel="noreferrer">ดูโพสต์จริง <span aria-hidden="true">↗</span></a>}</div></div>}
+      </dialog>
+    </main>
+  )
+}
