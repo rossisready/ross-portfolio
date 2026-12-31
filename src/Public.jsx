@@ -75,10 +75,19 @@ export default function Public() {
     else if (dialogRef.current?.open) dialogRef.current.close()
   }, [selected])
 
+  useEffect(() => {
+    const header = document.querySelector('.site-header')
+    if (!header) return undefined
+    const updateHeader = () => header.classList.toggle('is-scrolled', window.scrollY > 8)
+    updateHeader()
+    window.addEventListener('scroll', updateHeader, { passive: true })
+    return () => window.removeEventListener('scroll', updateHeader)
+  }, [])
+
   return (
     <main className="page-shell">
       <header className="site-header">
-        <a className="brand-lockup" href="#/" aria-label="Ross หน้าแรก"><img className="brand-avatar" src={asset('mascot-avatar.png')} alt="" /><span className="wordmark">ROSS<span>.</span></span></a>
+        <Link className="brand-lockup" to="/" aria-label="Ross หน้าแรก"><img className="brand-avatar" src={asset('mascot-avatar.png')} alt="" /><span className="wordmark">ROSS<span>.</span></span></Link>
         <Link className="admin-link" to="/admin">แอดมิน <span aria-hidden="true">↗</span></Link>
       </header>
       <section className="intro hero panel" aria-labelledby="profile-title">

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useAuth } from './AuthContext.jsx'
 import { supabase } from './supabase.js'
 import { prepareUploadImage } from './imageProcessing.js'
 
@@ -28,11 +29,10 @@ function validatePostUrl(value) {
 }
 
 export default function Admin() {
-  const [session, setSession] = useState(null)
-  const [authState, setAuthState] = useState(supabase ? 'checking' : 'missing')
-  const [authMessage, setAuthMessage] = useState('')
+  const { authState, authChecking, authMessage, clearAuthMessage } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [loginError, setLoginError] = useState('')
   const [signingIn, setSigningIn] = useState(false)
   const [notice, setNotice] = useState(null)
   const [uploads, setUploads] = useState({})
@@ -45,56 +45,6 @@ export default function Admin() {
   const [draggingPlatform, setDraggingPlatform] = useState(null)
   const previewUrls = useRef(new Set())
   const deleteDialogRef = useRef(null)
-
-  useEffect(() => {
-    if (!supabase) return undefined
-    let active = true
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (!active) return
-      setSession(nextSession)
-      setAuthState(nextSession ? 'checking' : 'signed-out')
-    })
-
-    supabase.auth.getSession().then(({ data, error }) => {
-      if (!active) return
-      if (error) {
-        setAuthState('signed-out')
-        setAuthMessage('ตรวจสอบสถานะการเข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่')
-        return
-      }
-      setSession(data.session)
-      setAuthState(data.session ? 'checking' : 'signed-out')
-    }).catch(() => {
-      if (active) {
-        setAuthState('signed-out')
-        setAuthMessage('ตรวจสอบสถานะการเข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่')
-      }
-    })
-
-    return () => { active = false; subscription.unsubscribe() }
-  }, [])
-
-  useEffect(() => {
-    if (!supabase || !session?.user || authState !== 'checking') return undefined
-    let active = true
-    supabase.rpc('is_admin').then(async ({ data, error }) => {
-      if (!active) return
-      if (!error && data === true) {
-        setAuthMessage('')
-        setAuthState('authorized')
-        return
-      }
-      setAuthMessage('บัญชีนี้ไม่มีสิทธิ์จัดการผลงาน')
-      await supabase.auth.signOut()
-      if (active) { setSession(null); setAuthState('denied') }
-    }).catch(async () => {
-      if (!active) return
-      setAuthMessage('ตรวจสอบสิทธิ์ไม่สำเร็จ บัญชีนี้ถูกออกจากระบบแล้ว')
-      await supabase.auth.signOut()
-      if (active) { setSession(null); setAuthState('denied') }
-    })
-    return () => { active = false }
-  }, [session, authState])
 
   const refreshItems = useCallback(async () => {
     if (!supabase) return
@@ -142,17 +92,27 @@ export default function Admin() {
     previewUrls.current.forEach((url) => URL.revokeObjectURL(url))
   }, [])
 
+  useEffect(() => {
+    const header = document.querySelector('.site-header')
+    if (!header) return undefined
+    const updateHeader = () => header.classList.toggle('is-scrolled', window.scrollY > 8)
+    updateHeader()
+    window.addEventListener('scroll', updateHeader, { passive: true })
+    return () => window.removeEventListener('scroll', updateHeader)
+  }, [])
+
   async function handleSignIn(event) {
     event.preventDefault()
     if (!supabase || signingIn) return
     setSigningIn(true)
-    setAuthMessage('')
+    clearAuthMessage()
+    setLoginError('')
     try {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-      if (error) setAuthMessage('เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมลและรหัสผ่าน')
+      if (error) setLoginError('เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมลและรหัสผ่าน')
       else setPassword('')
     } catch {
-      setAuthMessage('เชื่อมต่อระบบเข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่')
+      setLoginError('เชื่อมต่อระบบเข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่')
     } finally {
       setSigningIn(false)
     }
@@ -163,7 +123,7 @@ export default function Admin() {
     try {
       const { error } = await supabase.auth.signOut()
       if (error) setNotice({ kind: 'error', text: 'ออกจากระบบไม่สำเร็จ กรุณาลองใหม่' })
-      else { setItems([]); setNotice(null); setAuthState('signed-out') }
+      else { setItems([]); setNotice(null) }
     } catch {
       setNotice({ kind: 'error', text: 'ออกจากระบบไม่สำเร็จ กรุณาลองใหม่' })
     }
@@ -315,12 +275,12 @@ export default function Admin() {
     return (
       <main className="page-shell admin-shell">
         <header className="site-header"><Link className="brand-lockup" to="/"><img className="brand-avatar" src={asset('mascot-avatar.png')} alt="" /><span className="wordmark">ROSS<span>.</span></span></Link><Link className="admin-link" to="/">กลับหน้าหลัก <span aria-hidden="true">↗</span></Link></header>
-        {authState === 'checking' ? <section className="login-card panel" role="status"><h1>กำลังตรวจสอบสิทธิ์</h1><p>รอสักครู่</p></section> : (
+        {authChecking || authState === 'checking' ? <section className="auth-loading panel" role="status"><span className="loader" aria-hidden="true" /><h1>กำลังตรวจสอบสิทธิ์</h1><p>รอสักครู่</p></section> : (
           <form className="login-card panel" onSubmit={handleSignIn}>
             <img className="login-mascot" src={asset('mascot-empty.png')} alt="มาสคอต Ross" /><p className="section-kicker">PRIVATE AREA</p><h1>เข้าสู่ระบบแอดมิน</h1><p>ใช้บัญชีแอดมินเพื่อจัดการผลงาน</p>
             <label className="form-field">อีเมล<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
             <label className="form-field">รหัสผ่าน<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-            {authMessage && <div className="admin-message error" role="alert">{authMessage}</div>}
+            {(loginError || authMessage) && <div className="admin-message error" role="alert">{loginError || authMessage}</div>}
             <button className="primary-button" type="submit" disabled={signingIn}>{signingIn ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}</button>
           </form>
         )}
