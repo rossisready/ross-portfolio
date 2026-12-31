@@ -42,7 +42,7 @@ export async function prepareUploadImage(file) {
   canvas.height = Math.max(1, Math.round(originalHeight * scale))
   const context = canvas.getContext('2d', { alpha: false })
   if (!context) throw new Error('canvas')
-  context.fillStyle = '#0f1012'
+  context.fillStyle = '#0B0D12'
   context.fillRect(0, 0, canvas.width, canvas.height)
   context.drawImage(image, 0, 0, canvas.width, canvas.height)
   image.close?.()

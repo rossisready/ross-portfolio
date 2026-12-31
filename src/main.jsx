@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { HashRouter } from 'react-router'
 import App from './App.jsx'
 import './styles.css'
+import './brandTheme.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode><HashRouter><App /></HashRouter></StrictMode>,

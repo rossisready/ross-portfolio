@@ -11,6 +11,7 @@ const platforms = [
   { id: 'tiktok', label: 'TikTok', mark: '♪' },
 ]
 const acceptedTypes = new Set(['image/jpeg', 'image/png', 'image/webp'])
+const asset = (name) => `${import.meta.env.BASE_URL}assets/${name}`
 
 function validatePostUrl(value) {
   return !value.trim() || /^https:\/\//i.test(value.trim())
@@ -297,16 +298,16 @@ export default function Admin() {
   }
 
   if (!supabase) {
-    return <main className="page-shell admin-shell"><header className="site-header"><Link className="wordmark" to="/">ROSS<span>.</span></Link><Link className="admin-link" to="/">กลับหน้าหลัก <span aria-hidden="true">↗</span></Link></header><div className="admin-message error">ยังไม่ได้ตั้งค่า Supabase กรุณาตรวจไฟล์ .env.local</div></main>
+    return <main className="page-shell admin-shell"><header className="site-header"><Link className="brand-lockup" to="/"><img className="brand-avatar" src={asset('mascot-avatar.png')} alt="" /><span className="wordmark">ROSS<span>.</span></span></Link><Link className="admin-link" to="/">กลับหน้าหลัก <span aria-hidden="true">↗</span></Link></header><div className="admin-message error">ยังไม่ได้ตั้งค่า Supabase กรุณาตรวจไฟล์ .env.local</div></main>
   }
 
   if (authState !== 'authorized') {
     return (
       <main className="page-shell admin-shell">
-        <header className="site-header"><Link className="wordmark" to="/">ROSS<span>.</span></Link><Link className="admin-link" to="/">กลับหน้าหลัก <span aria-hidden="true">↗</span></Link></header>
+        <header className="site-header"><Link className="brand-lockup" to="/"><img className="brand-avatar" src={asset('mascot-avatar.png')} alt="" /><span className="wordmark">ROSS<span>.</span></span></Link><Link className="admin-link" to="/">กลับหน้าหลัก <span aria-hidden="true">↗</span></Link></header>
         {authState === 'checking' ? <section className="login-card panel" role="status"><h1>กำลังตรวจสอบสิทธิ์</h1><p>รอสักครู่</p></section> : (
           <form className="login-card panel" onSubmit={handleSignIn}>
-            <p className="section-kicker">PRIVATE AREA</p><h1>เข้าสู่ระบบแอดมิน</h1><p>ใช้บัญชีแอดมินเพื่อจัดการผลงาน</p>
+            <img className="login-mascot" src={asset('mascot-empty.png')} alt="มาสคอต Ross" /><p className="section-kicker">PRIVATE AREA</p><h1>เข้าสู่ระบบแอดมิน</h1><p>ใช้บัญชีแอดมินเพื่อจัดการผลงาน</p>
             <label className="form-field">อีเมล<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
             <label className="form-field">รหัสผ่าน<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
             {authMessage && <div className="admin-message error" role="alert">{authMessage}</div>}
@@ -319,7 +320,7 @@ export default function Admin() {
 
   return (
     <main className="page-shell admin-shell">
-      <header className="site-header"><Link className="wordmark" to="/">ROSS<span>.</span></Link><Link className="admin-link" to="/">ดูหน้าสาธารณะ <span aria-hidden="true">↗</span></Link></header>
+      <header className="site-header"><Link className="brand-lockup" to="/"><img className="brand-avatar" src={asset('mascot-avatar.png')} alt="" /><span className="wordmark">ROSS<span>.</span></span></Link><Link className="admin-link" to="/">ดูหน้าสาธารณะ <span aria-hidden="true">↗</span></Link></header>
       <div className="admin-content">
         <div className="admin-topline"><div><p className="section-kicker">PRIVATE AREA</p><h1 className="admin-heading">จัดการผลงาน</h1><p className="admin-subheading">เพิ่ม แก้ไข หรือลบรูปในแต่ละแพลตฟอร์ม</p></div><button className="secondary-button" type="button" onClick={handleSignOut}>ออกจากระบบ</button></div>
         {notice && <div className={`admin-message ${notice.kind}`} role="status">{notice.text}</div>}

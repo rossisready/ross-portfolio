@@ -8,6 +8,7 @@ const platforms = [
   { id: 'facebook', label: 'Facebook', mark: 'f' },
   { id: 'tiktok', label: 'TikTok', mark: '♪' },
 ]
+const asset = (name) => `${import.meta.env.BASE_URL}assets/${name}`
 
 export default function Public() {
   const [activePlatform, setActivePlatform] = useState('youtube')
@@ -41,17 +42,17 @@ export default function Public() {
   return (
     <main className="page-shell">
       <header className="site-header">
-        <a className="wordmark" href="#/" aria-label="Ross หน้าแรก">ROSS<span>.</span></a>
+        <a className="brand-lockup" href="#/" aria-label="Ross หน้าแรก"><img className="brand-avatar" src={asset('mascot-avatar.png')} alt="" /><span className="wordmark">ROSS<span>.</span></span></a>
         <Link className="admin-link" to="/admin">แอดมิน <span aria-hidden="true">↗</span></Link>
       </header>
-      <section className="intro panel" aria-labelledby="profile-title">
+      <section className="intro hero panel" aria-labelledby="profile-title">
         <div className="eyebrow"><span className="status-dot" /> พื้นที่รวมผลงาน</div>
-        <div className="intro-row"><div>
+        <div className="intro-row"><div className="hero-copy">
           <p className="intro-kicker">CREATOR PORTFOLIO</p>
           <h1 id="profile-title">Ross (rossisready)</h1>
           <p className="creator-tagline">Gaming Content Creator &amp; Streamer</p>
           <p className="bio">ครีเอเตอร์สายเกมที่ชอบหยิบเกมอินดี้สุดปั่น เกมโคออปชวนหัวร้อน และจังหวะฮาๆ มาเล่าในสไตล์สั้นกระชับ ดูจบไว พร้อมเสิร์ฟความสนุกบน YouTube, TikTok, Instagram และ Facebook</p>
-        </div><div className="avatar" aria-hidden="true">R<span>.</span></div></div>
+        </div><div className="hero-mascot"><img src={asset('mascot-hero.png')} alt="มาสคอต Ross" /></div></div>
       </section>
       <section className="work-section" aria-labelledby="work-title">
         <div className="section-heading"><div><p className="section-kicker">SELECTED WORK</p><h2 id="work-title">ผลงาน</h2></div><span className="item-count">{items.length.toString().padStart(2, '0')} รายการ</span></div>
@@ -60,7 +61,7 @@ export default function Public() {
         </div>
         {loading ? <div className="empty-state panel" role="status"><span className="loader" />กำลังโหลดผลงาน</div>
           : loadError ? <div className="empty-state panel" role="status">โหลดข้อมูลไม่สำเร็จ ลองใหม่อีกครั้งภายหลัง</div>
-            : items.length === 0 ? <div className="empty-state panel"><span className="empty-icon" aria-hidden="true">▧</span><strong>ยังไม่มีผลงานในหมวดนี้</strong><span>ผลงานใหม่จะแสดงที่นี่</span></div>
+            : items.length === 0 ? <div className="empty-state panel"><img className="empty-mascot" src={asset('mascot-empty.png')} alt="" /><strong>ยังไม่มีผลงานในหมวดนี้</strong><span>ผลงานใหม่จะแสดงที่นี่</span></div>
               : <div className="work-grid">{items.map((item, index) => <button className="work-card panel" key={item.id} type="button" onClick={() => setSelected(item)} aria-label={`เปิดผลงาน ${index + 1}`}><span className="work-image-wrap"><img src={item.imageUrl} alt={item.caption || 'ภาพผลงาน'} loading="lazy" /></span><span className="work-card-caption">{item.caption || 'เปิดดูผลงาน'} <span aria-hidden="true">↗</span></span></button>)}</div>}
       </section>
       <footer className="site-footer"><span>ROSS / ROSSISREADY</span><span>© {new Date().getFullYear()}</span></footer>
